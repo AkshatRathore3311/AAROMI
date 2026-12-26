@@ -1,196 +1,217 @@
-import { useState } from "react";
-import { Send, Bot, Plus, MessageSquare, Settings, User } from "lucide-react";
+import { useRef, useState } from "react";
 import "./App.css";
 
+const API_URL = "http://127.0.0.1:8000/api/v1/voice/ask";
+
 function App() {
-  const [messages, setMessages] = useState([]);
-  const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [transcript, setTranscript] = useState("");
+  const [reply, setReply] = useState("");
+  const [error, setError] = useState("");
 
-  const sendMessage = async (e) => {
-    e.preventDefault();
+  const mediaRecorderRef = useRef(null);
+  const streamRef = useRef(null);
+  const audioChunksRef = useRef([]);
 
-    if (!input.trim() || loading) return;
-
-    const userMessage = input.trim();
-
-    setMessages((prev) => [
-      ...prev,
-      { role: "user", content: userMessage },
-    ]);
-
-    setInput("");
-    setLoading(true);
-
+  // Start microphone recording
+  async function startRecording() {
     try {
-      const response = await fetch("http://127.0.0.1:8000/api/v1/chat", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ message: userMessage }),
+      setError("");
+      setTranscript("");
+      setReply("");
+
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error("Microphone access requires HTTPS or localhost.");
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
       });
 
-      if (!response.ok) {
-        throw new Error("Failed to get response from AAROMI");
-      }
+      streamRef.current = stream;
+      audioChunksRef.current = [];
+
+      const mediaRecorder = new MediaRecorder(stream);
+
+      mediaRecorderRef.current = mediaRecorder;
+
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      mediaRecorder.onstop = async () => {
+        const audioBlob = new Blob(audioChunksRef.current, {
+          type: mediaRecorder.mimeType,
+        });
+
+        // Release microphone
+        stream.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+
+        if (audioBlob.size === 0) {
+          setError("No audio was recorded. Please try again.");
+          setIsProcessing(false);
+          return;
+        }
+
+        await sendAudioToBackend(audioBlob);
+      };
+
+      mediaRecorder.start();
+      setIsRecording(true);
+
+    } catch (err) {
+      setError(err.message || "Unable to access microphone.");
+      console.error("Microphone Error:", err);
+    }
+  }
+
+  // Stop microphone recording
+  function stopRecording() {
+    if (
+      mediaRecorderRef.current &&
+      mediaRecorderRef.current.state === "recording"
+    ) {
+      setIsRecording(false);
+      setIsProcessing(true);
+      mediaRecorderRef.current.stop();
+    }
+  }
+
+  // Send recorded audio to FastAPI
+  async function sendAudioToBackend(audioBlob) {
+    try {
+      const formData = new FormData();
+
+      const extension = audioBlob.type.includes("webm")
+        ? "webm"
+        : audioBlob.type.includes("mp4")
+          ? "m4a"
+          : "wav";
+
+      formData.append(
+        "audio",
+        audioBlob,
+        `recording.${extension}`
+      );
+
+      const response = await fetch(API_URL, {
+        method: "POST",
+        body: formData,
+      });
 
       const data = await response.json();
 
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: data.reply },
-      ]);
-    } catch (error) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content: "Unable to connect to AAROMI. Please check whether the backend is running.",
-        },
-      ]);
+      if (!response.ok) {
+        throw new Error(
+          data.detail || "AAROMI could not process your voice."
+        );
+      }
+
+      setTranscript(data.transcript);
+      setReply(data.reply);
+
+    } catch (err) {
+      setError(err.message || "Something went wrong.");
+      console.error("AAROMI Error:", err);
+
     } finally {
-      setLoading(false);
+      setIsProcessing(false);
     }
-  };
+  }
 
   return (
-    <div className="app-container">
+    <main className="app-container">
 
-      <aside className="sidebar">
-        <div className="brand">
-          <Bot size={30} />
-          <h2>AAROMI</h2>
-        </div>
+      {/* Header */}
+      <header className="header">
+        <div className="logo">A</div>
+        <h1>AAROMI</h1>
+        <span className="subtitle">
+          PERSONAL AI ASSISTANT
+        </span>
+      </header>
 
-        <button
-          className="new-chat"
-          onClick={() => setMessages([])}
-        >
-          <Plus size={18} />
-          New Chat
-        </button>
+      {/* Main Voice Interface */}
+      <section className="voice-section">
 
-        <div className="sidebar-menu">
-          <p className="menu-label">WORKSPACE</p>
-
-          <div className="menu-item active">
-            <MessageSquare size={18} />
-            Chat
-          </div>
-
-          <div className="menu-item">
-            <User size={18} />
-            Personal Knowledge
-          </div>
-
-          <div className="menu-item">
-            <Settings size={18} />
-            Settings
+        <div className={`voice-orb ${isRecording ? "active" : ""}`}>
+          <div className="orb-inner">
+            <span>AI</span>
           </div>
         </div>
 
-        <div className="sidebar-footer">
-          <div className="status-dot"></div>
-          <span>AAROMI is online</span>
-        </div>
-      </aside>
+        <h2>
+          {isRecording
+            ? "I'm listening..."
+            : isProcessing
+              ? "Thinking..."
+              : "Ready when you are"}
+        </h2>
 
-      <main className="chat-area">
-
-        <header className="topbar">
-          <div>
-            <h3>AAROMI Assistant</h3>
-            <p>Your personal AI companion</p>
-          </div>
-
-          <div className="online-badge">
-            <span className="status-dot"></span>
-            Online
-          </div>
-        </header>
-
-        <section className="messages-container">
-
-          {messages.length === 0 ? (
-            <div className="welcome-screen">
-              <div className="welcome-icon">
-                <Bot size={42} />
-              </div>
-
-              <h1>How can I help you today?</h1>
-
-              <p>
-                I'm AAROMI, your personal AI assistant.
-                Ask me anything to get started.
-              </p>
-            </div>
-          ) : (
-            <div className="messages-list">
-              {messages.map((message, index) => (
-                <div
-                  key={index}
-                  className={`message-row ${message.role}`}
-                >
-                  <div className="message-avatar">
-                    {message.role === "assistant" ? (
-                      <Bot size={19} />
-                    ) : (
-                      <User size={19} />
-                    )}
-                  </div>
-
-                  <div className="message-content">
-                    <span className="message-author">
-                      {message.role === "assistant" ? "AAROMI" : "You"}
-                    </span>
-
-                    <p>{message.content}</p>
-                  </div>
-                </div>
-              ))}
-
-              {loading && (
-                <div className="message-row assistant">
-                  <div className="message-avatar">
-                    <Bot size={19} />
-                  </div>
-
-                  <div className="message-content">
-                    <span className="message-author">AAROMI</span>
-                    <p className="typing">Thinking...</p>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-        </section>
-
-        <form className="input-container" onSubmit={sendMessage}>
-          <input
-            type="text"
-            placeholder="Message AAROMI..."
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            disabled={loading}
-          />
-
-          <button
-            type="submit"
-            disabled={!input.trim() || loading}
-            aria-label="Send message"
-          >
-            <Send size={19} />
-          </button>
-        </form>
-
-        <p className="footer-note">
-          AAROMI can make mistakes. Verify important information.
+        <p className="description">
+          {isRecording
+            ? "Speak naturally. Press stop when you're finished."
+            : isProcessing
+              ? "AAROMI is processing your request."
+              : "Press the microphone and start speaking."}
         </p>
 
-      </main>
-    </div>
+        {/* Microphone Button */}
+        <button
+          className={`mic-button ${isRecording ? "recording" : ""}`}
+          onClick={isRecording ? stopRecording : startRecording}
+          disabled={isProcessing}
+          aria-label={isRecording ? "Stop recording" : "Start recording"}
+        >
+          {isRecording ? "■" : "🎙"}
+        </button>
+
+        <p className="button-label">
+          {isRecording
+            ? "STOP RECORDING"
+            : isProcessing
+              ? "PLEASE WAIT"
+              : "START SPEAKING"}
+        </p>
+
+        {/* Error */}
+        {error && (
+          <div className="error-box">
+            {error}
+          </div>
+        )}
+
+        {/* Recognized Speech */}
+        {transcript && (
+          <div className="transcript-box">
+            <h3>YOU SAID</h3>
+            <p>{transcript}</p>
+          </div>
+        )}
+
+        {/* Gemini Response */}
+        {reply && (
+          <div className="transcript-box">
+            <h3>AAROMI'S RESPONSE</h3>
+            <p>{reply}</p>
+          </div>
+        )}
+
+      </section>
+
+      {/* Footer */}
+      <footer>
+        <span className="status-dot"></span>
+        AAROMI SYSTEM
+        <span className="footer-divider">|</span>
+        VOICE INPUT ENABLED
+      </footer>
+
+    </main>
   );
 }
 
