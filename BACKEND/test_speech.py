@@ -4,7 +4,7 @@ from app.services.speech_service import speech_service
 def main():
     audio_path = input("Enter audio file path: ").strip().strip('"')
 
-    print("\nAAROMI is listening to your recording...")
+    print("\nAROMA is listening to your recording...")
 
     try:
         result = speech_service.transcribe_audio(audio_path)

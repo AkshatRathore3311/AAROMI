@@ -6,7 +6,7 @@ from app.routes.voice import router as voice_router
 
 
 app = FastAPI(
-    title="AAROMI",
+    title="AROMA",
     description="Personalized AI Voice Assistant",
     version="1.0.0"
 )
@@ -32,7 +32,7 @@ app.include_router(voice_router, prefix="/api/v1")
 @app.get("/")
 async def root():
     return {
-        "message": "Welcome to AAROMI!",
+        "message": "Welcome to AROMA!",
         "status": "Running",
         "version": "1.0.0"
     }
@@ -42,5 +42,5 @@ async def root():
 async def health_check():
     return {
         "status": "healthy",
-        "application": "AAROMI"
+        "application": "AROMA"
     }

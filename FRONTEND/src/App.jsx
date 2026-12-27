@@ -107,7 +107,7 @@ function App() {
 
       if (!response.ok) {
         throw new Error(
-          data.detail || "AAROMI could not process your voice."
+          data.detail || "AROMA could not process your voice."
         );
       }
 
@@ -116,7 +116,7 @@ function App() {
 
     } catch (err) {
       setError(err.message || "Something went wrong.");
-      console.error("AAROMI Error:", err);
+      console.error("AROMA Error:", err);
 
     } finally {
       setIsProcessing(false);
@@ -129,7 +129,7 @@ function App() {
       {/* Header */}
       <header className="header">
         <div className="logo">A</div>
-        <h1>AAROMI</h1>
+        <h1>AROMA</h1>
         <span className="subtitle">
           PERSONAL AI ASSISTANT
         </span>
@@ -156,7 +156,7 @@ function App() {
           {isRecording
             ? "Speak naturally. Press stop when you're finished."
             : isProcessing
-              ? "AAROMI is processing your request."
+              ? "AROMA is processing your request."
               : "Press the microphone and start speaking."}
         </p>
 
@@ -196,7 +196,7 @@ function App() {
         {/* Gemini Response */}
         {reply && (
           <div className="transcript-box">
-            <h3>AAROMI'S RESPONSE</h3>
+            <h3>AROMA'S RESPONSE</h3>
             <p>{reply}</p>
           </div>
         )}
@@ -206,7 +206,7 @@ function App() {
       {/* Footer */}
       <footer>
         <span className="status-dot"></span>
-        AAROMI SYSTEM
+        AROMA SYSTEM
         <span className="footer-divider">|</span>
         VOICE INPUT ENABLED
       </footer>
